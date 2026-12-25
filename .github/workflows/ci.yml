@@ -1,0 +1,33 @@
+name: Validate and build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run JavaScript tests
+        run: node --test tests/board-selection.test.cjs
+      - name: Build Windows application and installer
+        shell: pwsh
+        run: .\build-windows.ps1
+      - name: Verify release artifacts
+        shell: pwsh
+        run: |
+          if (!(Test-Path 'dist/NForge.exe')) { throw 'NForge.exe was not produced.' }
+          if (!(Test-Path 'dist/NForge-Setup.exe')) { throw 'NForge-Setup.exe was not produced.' }
