@@ -1,42 +1,48 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const {
-  toggleSelection,
-  connectSelected,
-  canConnect,
-} = require('../web/board-selection.js');
+const { toggle, connectAll } = require('../web/board-selection.js');
 
-test('ordinary clicks add cards to selection', () => {
-  let selected = [];
-  selected = toggleSelection(selected, 'kai');
-  selected = toggleSelection(selected, 'meina');
-  assert.deepEqual(selected, ['kai', 'meina']);
-  assert.equal(canConnect(selected), true);
+test('normal card clicks add cards to a multi-selection without modifier keys', () => {
+  let selected = new Set();
+  selected = toggle(selected, 'kai');
+  selected = toggle(selected, 'meina');
+  selected = toggle(selected, 'lena');
+  assert.deepEqual([...selected], ['kai', 'meina', 'lena']);
 });
 
-test('clicking a selected card removes it', () => {
-  assert.deepEqual(toggleSelection(['kai', 'meina'], 'kai'), ['meina']);
+test('clicking a selected card again removes only that card', () => {
+  const selected = toggle(new Set(['kai', 'meina']), 'kai');
+  assert.deepEqual([...selected], ['meina']);
 });
 
-test('two cards create one pairwise edge', () => {
-  const edges = connectSelected(['kai', 'meina'], []);
-  assert.equal(edges.length, 1);
-  assert.deepEqual([edges[0].source, edges[0].target], ['kai', 'meina']);
+test('two selected cards create one connection', () => {
+  const result = connectAll([], ['kai', 'meina'], 'Allies');
+  assert.equal(result.created, 1);
+  assert.equal(result.updated, 0);
+  assert.equal(result.pairCount, 1);
+  assert.deepEqual(result.links, [{ from: 'kai', to: 'meina', label: 'Allies' }]);
 });
 
-test('three cards create all three pairwise edges', () => {
-  const edges = connectSelected(['kai', 'meina', 'lena'], []);
-  assert.equal(edges.length, 3);
+test('three selected cards create a connection for every pair', () => {
+  const result = connectAll([], ['kai', 'meina', 'lena'], 'Connected');
+  assert.equal(result.created, 3);
+  assert.equal(result.pairCount, 3);
+  assert.deepEqual(result.links.map(x => [x.from, x.to]), [
+    ['kai', 'meina'], ['kai', 'lena'], ['meina', 'lena']
+  ]);
 });
 
-test('existing links are updated rather than duplicated', () => {
-  const prior = [{ id: 'kai::meina', source: 'meina', target: 'kai', label: 'old' }];
-  const edges = connectSelected(['kai', 'meina'], prior, 'new');
-  assert.equal(edges.length, 1);
-  assert.equal(edges[0].label, 'new');
+test('existing connections are updated without duplicate edges, including reversed pairs', () => {
+  const existing = [{ from: 'meina', to: 'kai', label: 'Old label' }, { from: 'other-a', to: 'other-b', label: 'Keep this' }];
+  const result = connectAll(existing, ['kai', 'meina'], 'New label');
+  assert.equal(result.created, 0);
+  assert.equal(result.updated, 1);
+  assert.equal(result.links.length, 2);
+  assert.equal(result.links[0].label, 'New label');
+  assert.equal(result.links[1].label, 'Keep this');
 });
 
-test('one selected card cannot connect', () => {
-  assert.equal(canConnect(['kai']), false);
-  assert.deepEqual(connectSelected(['kai'], []), []);
+test('repeated selected IDs are deduplicated and one-card selection is rejected', () => {
+  assert.equal(connectAll([], ['kai', 'kai', 'meina'], 'Friends').created, 1);
+  assert.throws(() => connectAll([], ['kai'], 'Friends'), RangeError);
 });
