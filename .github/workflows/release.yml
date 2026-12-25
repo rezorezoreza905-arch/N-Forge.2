@@ -1,0 +1,40 @@
+name: Build Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build application and setup
+        shell: pwsh
+        run: .\build-windows.ps1
+      - name: Package release
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          Copy-Item dist\NForge.exe release\NForge-2.0.9.exe
+          Copy-Item dist\NForge-Setup.exe release\NForge-Setup-2.0.9.exe
+          Copy-Item assets\NForge.ico,assets\NForge-Icon.png,README-FA.md,README.md,CHANGELOG.md,LICENSE release\
+          Compress-Archive -Path release\* -DestinationPath N-Forge-2.0.9-Windows-x64.zip -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: N-Forge-2.0.9-Windows-x64
+          path: N-Forge-2.0.9-Windows-x64.zip
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: N-Forge-2.0.9-Windows-x64.zip
